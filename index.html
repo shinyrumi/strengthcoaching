@@ -1,0 +1,534 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { Bot, User, Send, ChevronDown, MessageCircle, BookOpen, Key, CheckCircle, XCircle } from 'lucide-react';
+import { useSpring, animated } from 'react-spring';
+
+// Tailwind CSS is assumed to be available.
+// This is a self-contained React application.
+
+const App = () => {
+  // 상태 관리를 위한 useState 훅
+  const [selectedCase, setSelectedCase] = useState(null); // 현재 선택된 사례
+  const [messages, setMessages] = useState([]); // 채팅 메시지 목록
+  const [inputMessage, setInputMessage] = useState(''); // 사용자가 입력하는 메시지
+  const [isLoading, setIsLoading] = useState(false); // 챗봇 응답 대기 상태
+  const [isMenuOpen, setIsMenuOpen] = useState(false); // 학생 선택 메뉴 열림/닫힘
+  const chatEndRef = useRef(null); // 채팅창 스크롤을 위한 ref
+  const [showFeedbackButton, setShowFeedbackButton] = useState(false); // 피드백 버튼 표시 여부
+  const [isCoachingFinished, setIsCoachingFinished] = useState(false); // 코칭 대화 종료 여부
+  const [showGrowGuide, setShowGrowGuide] = useState(false); // GROW 모델 가이드 표시 여부
+  const [apiKey, setApiKey] = useState(''); // API 키 상태
+  const [isApiKeySet, setIsApiKeySet] = useState(false); // API 키 등록 여부
+  const [showApiKeyInput, setShowApiKeyInput] = useState(false); // API 키 입력 필드 표시 여부
+
+  // 모델 설정
+  const model = "gemini-2.5-flash-preview-05-20";
+
+  // 학생 사례 데이터
+  const studentCases = [
+    {
+      id: 'minji',
+      name: '민지 (발표 불안)',
+      problem: '발표할 때마다 긴장해서 목소리가 떨리고 자신감이 떨어져요. 하지만 글쓰기를 잘하고 친구들에게 친절하게 설명해주는 능력이 있어요.'
+    },
+    {
+      id: 'junho',
+      name: '준호 (친구와의 갈등)',
+      problem: '친한 친구와 사소한 말다툼 후 어색해졌어요. 하지만 유머 감각이 있고 친구들의 고민을 잘 들어주는 강점이 있어요.'
+    },
+    {
+      id: 'jihyun',
+      name: '지현 (진로 고민)',
+      problem: '관심 있는 분야가 많아서 진로를 정하지 못해 고민이에요. 성실함, 리더십, 다양한 분야에 대한 열정이라는 강점이 있어요.'
+    },
+    {
+      id: 'eunseo',
+      name: '은서 (수업 참여 부족)',
+      problem: '수업 시간에 발표나 질문을 하지 않고 소극적이에요. 하지만 관찰력이 뛰어나고 혼자 깊이 생각하는 것을 좋아해요.'
+    },
+    {
+      id: 'seojun',
+      name: '서준 (학습 흥미 저하)',
+      problem: '새로운 것에 쉽게 흥미를 잃고 학습에 집중하기 어려워요. 하지만 손재주가 뛰어나고 직접 만들어보는 활동에 재능이 있어요.'
+    }
+  ];
+  
+  // 하드코딩된 학생 반응
+  const hardcodedResponses = {
+    minji: "선생님 말씀대로 발표 내용을 글로 먼저 써보는 것도 좋을 것 같아요. 그렇게 하면 좀 덜 떨릴 것 같아요.",
+    junho: "친구가 왜 화가 났을지 생각해보는 게 쉽지 않지만, 한번 노력해볼게요. 편지를 쓰는 것도 좋은 방법이겠네요!",
+    jihyun: "네, 선생님! 제가 관심 있는 분야 동아리를 한번 찾아볼게요. 리더십을 발휘할 수 있는 곳이면 더 좋겠어요.",
+    eunseo: "제가 관찰력이 있다는 걸 처음 알았어요. 그럼 수업 시간에 다른 친구들이 발표하는 것을 더 자세히 관찰해볼게요.",
+    seojun: "제가 직접 만드는 걸 좋아하는 걸 어떻게 아셨어요? 그럼 만들기 활동을 학습에 어떻게 연결할 수 있을지 생각해볼게요."
+  };
+
+  // 하드코딩된 AI 코칭 피드백
+  const hardcodedFeedback = {
+    minji: `민지 학생의 강점을 활용하여 다음과 같은 구체적인 실천 방안을 더 제안하고 적용을 유도할 수 있었을 것입니다.
+
+1. 글쓰기 강점 활용:
+* 구체적 실천 방안: "민지 학생, 글쓰기를 잘하는 강점을 살려 발표 내용을 마치 친구에게 편지를 쓰듯이, 혹은 재미있는 이야기를 들려주듯이 친근한 언어로 스크립트를 작성해 보세요. 그리고 이 스크립트를 소리 내어 읽어보는 연습을 여러 번 해보는 거예요. 떨리는 목소리가 아니라, 글로 표현된 친절함이 목소리에 자연스럽게 묻어나도록요."
+* 적용 유도: "다음 발표 준비 시, 오늘 이야기한 대로 작성한 스크립트를 가지고 연습한 영상을 저에게 보내주시면 피드백을 드릴게요."와 같이 명확한 과제를 제시할 수 있습니다.
+
+2. 친구에게 설명하는 능력 활용:
+* 구체적 실천 방안: "친구들에게 친절하게 설명해주는 능력을 발표에 접목해 볼까요? 실제 발표 전에 친한 친구 한두 명을 대상으로 내가 설명해주듯이 발표 내용을 미리 이야기해 보세요. 친구들이 이해하지 못하는 부분이 있다면 다시 친절하게 설명해주면서 자연스럽게 발표 내용을 익히고, 편안한 분위기에서 자신감을 얻을 수 있을 거예요."
+* 적용 유도: "다음 주까지 친구에게 설명하듯이 발표 연습을 몇 번 해보시고, 어떤 점이 가장 도움이 되었는지 다음 코칭 시간에 이야기해 줄 수 있을까요?"와 같이 경험 공유를 유도하는 질문을 던질 수 있습니다.
+
+3. 점진적 노출 및 성공 경험 쌓기:
+* 구체적 실천 방안: "처음부터 완벽한 발표를 목표하기보다, '발표의 목적은 내가 잘 아는 내용을 친구들에게 친절하게 전달하는 것'이라고 생각하고, 작은 규모의 발표나 짧은 설명부터 시작해 볼 수 있습니다. 예를 들어, 수업 시간 중 질문에 답변하기, 소그룹 프로젝트 발표 등 점진적으로 난이도를 높여가는 것이죠."
+* 적용 유도: "이번 주에는 수업 시간에 한 번이라도 적극적으로 발표에 참여해보는 것을 목표로 삼고, 그 경험에 대해 기록해 보는 것은 어떨까요?"
+
+민지 학생의 강점을 발표 불안 극복의 직접적인 도구로 활용하도록 명확한 과제와 구체적인 실행 지침을 제시하는 것이 '적용 및 실천 유도'에 가장 효과적일 것입니다.`,
+    junho: `학생의 강점(유머 감각, 친구들의 고민을 잘 들어줌)을 활용하여 구체적인 실천 방안을 제시하는 데 있어서 코치님께서 매우 효과적으로 학생의 강점을 직접적인 행동 계획으로 연결하고 실천을 유도할 수 있을 것으로 기대됩니다.
+
+코치님의 대화 내용이 아직 제시되지 않았으므로, 코치님께서 다음과 같은 방향으로 실천 계획을 제안하시면 더욱 좋을 것 같습니다:
+
+1. 유머 감각 활용의 구체화:
+* 실천 유도: 준호 학생의 유머 감각이 어색함을 푸는 데 어떻게 활용될 수 있을지 구체적인 시나리오를 함께 논의해 보세요. 예를 들어, "가볍게 웃을 수 있는 메시지를 먼저 보내보는 건 어떨까?", "오랜만에 만나서 어색할 때 어떤 유머를 건넬 수 있을지 같이 생각해볼까?"와 같이, 실제로 적용 가능한 문구나 상황을 그려보도록 유도하는 것입니다.
+* 강화 제안: 단순히 유머를 사용하라고 하는 것을 넘어, 유머의 '목표'를 설정해 주세요. 예를 들어, "어색함을 깨는 유머", "사과 분위기를 부드럽게 만드는 유머" 등 유머의 의도를 명확히 하여 학생이 더 전략적으로 강점을 활용하도록 도울 수 있습니다.
+
+2. 경청 강점의 갈등 해결 적용:
+* 실천 유도: '친구의 고민을 잘 들어주는 강점'을 이번 갈등 상황에서 친구의 '속마음'을 들어주는 것으로 확장하도록 제안해 보세요. "네가 먼저 친구에게 '그때 내가 이러이러해서 불편했지? 네 기분은 어땠는지 듣고 싶어'라고 진심으로 물어보는 건 어때?"와 같이, 경청 능력을 직접적인 관계 회복 대화에 적용하도록 유도하는 것입니다.
+* 강화 제안: 경청 이후의 행동(예: 친구의 마음을 듣고 나서 자신의 생각이나 감정을 전달하는 방법)까지 함께 계획하여, 단순한 경청을 넘어선 상호작용으로 이어지도록 지도해 주시면 좋습니다.
+
+3. 작은 시도부터의 시작 유도:
+* 실천 유도: "가장 부담 없이 시도해 볼 수 있는 첫 단계는 무엇일까?", "다음 주말까지 친구에게 어떤 식으로든 마음을 표현해 본다면?"과 같이, 크지 않더라도 당장 시도해 볼 수 있는 구체적인 행동 목표를 설정하도록 돕는 것이 중요합니다.
+* 강화 제안: 그 시도가 성공했을 때와 실패했을 때를 미리 상상해보고, 각각의 경우에 어떻게 대처할지에 대한 '플랜 B'까지 함께 고민해보도록 하여 학생이 실제 행동에 대한 두려움을 줄이고 자신감을 얻도록 격려해 주시면 더욱 효과적일 것입니다.
+
+코치님께서 학생의 강점을 기반으로 이처럼 구체적이고 실현 가능한 행동 계획을 함께 수립해 주신다면, 준호 학생은 고민을 해결하고 관계를 회복하는 데 필요한 자신감과 실질적인 방법을 얻을 수 있을 것입니다.`,
+    jihyun: `코치님, 안녕하세요! 지현 학생의 고민에 공감하며 코칭에 임하시는 모습이 참 좋습니다.
+만약 코치님께서 지현 학생의 강점을 활용하여 실천을 유도하고자 하셨다면, 이런 점들을 고려해볼 수 있습니다:
+
+1. 강점과 진로 탐색을 직접 연결하는 구체적인 행동 제안:
+* 성실함: "지현 학생의 성실함을 활용해서, 관심 분야별로 다음 한 달간 매주 1권씩 관련 서적을 읽거나, 온라인 강의를 꾸준히 수강해보는 건 어떨까요? 꾸준한 학습으로 깊이를 더할 수 있을 거예요." (구체적인 독서/수강 계획 수립 및 실천 유도)
+* 리더십: "리더십 강점을 살려 관심 분야 관련 스터디 그룹을 직접 만들고 주도해보거나, 학교 내 관련 동아리에서 리더 역할을 지원해 보는 경험은 어떨까요? 직접 조직하고 이끌면서 해당 분야의 본질을 더 잘 이해할 수 있을 겁니다." (리더십 발휘를 통한 경험 확장 유도)
+* 다양한 분야에 대한 열정: "이 열정을 바탕으로, 각 관심 분야의 현직자 2~3명에게 인터뷰를 요청하여 직무 경험에 대한 생생한 이야기를 듣는 '진로 탐색 인터뷰 프로젝트'를 제안합니다. 직접 만나 질문하고 답을 얻는 과정에서 어떤 분야에 더 강하게 끌리는지 느낄 수 있을 거예요." (구체적인 현직자 인터뷰 실천 유도 및 감정적 탐색 독려)
+
+2. '실험'으로서의 접근 강조 및 부담 경감:
+* "지금 당장 하나의 진로를 완벽하게 정하기보다, 여러 관심사를 작게 '실험'해보는 과정이라고 생각하면 부담이 줄어들 거예요. 각 경험을 통해 '나에게 맞는 것'과 '그렇지 않은 것'을 발견해나가는 것이 중요합니다." (마음의 부담을 덜어주고 시도를 격려)
+
+3. 측정 가능한 작은 단계 설정 및 다음 만남에서의 점검 약속:
+* "다음 코칭 시간까지 가장 흥미 있는 분야 2가지를 정해서, 각각 2시간씩 탐색하는 시간을 가져보는 건 어떨까요? (예: 관련 다큐멘터리 시청, 관련 기사 10개 읽기 등) 그리고 다음 시간에 어떤 것을 느끼셨는지, 어떤 실천을 해보셨는지 이야기 나눠봅시다." (구체적인 과제 부여와 후속 점검을 통한 실천 책임감 부여)`,
+    eunseo: `코치님의 노고에 감사드립니다. 은서 학생의 강점(관찰력, 깊은 사고)을 잘 이해하고 이를 긍정적으로 바라보신 점은 매우 훌륭합니다. 이는 학생이 자신의 잠재력을 인지하고 스스로 변화의 주체가 될 수 있는 기반을 마련해 줍니다.
+'적용 및 실천 유도' 측면에 초점을 맞춰 피드백을 드리자면, 다음과 같은 점을 더 제안할 수 있었을 것 같습니다.
+
+피드백: 적용 및 실천 유도 강화 방안
+다음과 같은 제안을 통해 학생이 '소극적'이라는 특성을 유지하면서도 수업에 참여할 수 있는 점진적이고 부담 없는 실천 계획을 함께 세워볼 수 있습니다.
+
+1. 관찰력 활용한 '간접적 참여' 유도:
+* 제안 예시: "은서처럼 관찰력이 뛰어나고 깊이 생각하는 학생들은 다른 친구들이 미처 보지 못하는 부분을 발견할 때가 많아요. 수업 시간에 궁금하거나 새로운 관점을 발견했을 때, 바로 발표하기보다는 '나만의 수업 관찰 노트'에 기록하는 것을 제안합니다. 이후 수업이 끝나고 선생님께 이메일로 질문을 보내거나, 다음 수업 시작 전 개인적으로 잠시 질문하는 시간을 가지는 방안을 논의해볼 수 있어요."
+* 실천 유도: '이번 주에는 매 수업 시간마다 최소 1가지 흥미로운 관찰 내용이나 질문을 노트에 적어보자'와 같은 구체적인 목표를 설정하고, '다음 주에는 그 중 한 가지를 선생님께 메일로 보내보자'처럼 단계를 나눌 수 있습니다.
+
+2. 깊은 사고를 활용한 '준비된 참여' 유도:
+* 제안 예시: "혼자 깊이 생각하는 것을 좋아하는 은서의 강점을 살려보는 건 어떨까요? 수업 전 예습을 할 때, 단순 읽기에서 그치지 않고 '이 부분은 어떤 질문이 나올 수 있을까?', '나라면 이 내용을 어떻게 설명할까?' 등을 미리 생각해보고 나만의 질문이나 답변 아이디어를 2~3개 정도 적어보는 거예요. 그리고 수업 시간에 그 질문 중 가장 적합한 순간에 손을 들지 않아도 선생님께 살짝 종이로 전달하거나, 수업 후 짧게 이야기해보는 연습을 해보는 거죠."
+* 실천 유도: '매 수업 전 최소 1개의 예상 질문을 준비하기', '준비한 질문 중 하나를 다음 수업시간에 용기를 내어 (발표 대신) 쪽지로 전달해보기' 등 작은 실천 목표를 제시하여 성공 경험을 쌓게 할 수 있습니다.
+
+3. 저부담 '소그룹/짝 활동' 시도 제안:
+* 제안 예시: "발표나 질문이 아직 부담스럽다면, 수업 중 짝 활동이나 소그룹 토론 시간을 활용하는 것은 어떨까요? 은서가 깊이 생각하고 관찰한 내용을 친구 한두 명에게만 살짝 이야기해보는 것만으로도 충분히 의미 있는 참여가 될 수 있어요. 다른 친구들의 의견을 듣고 은서의 관점을 덧붙이는 것부터 시작해볼 수 있습니다."
+* 실천 유도: '수업 중 짝 활동 시, 반드시 한 번은 내가 생각한 것을 짝꿍에게 이야기하기'와 같은 최소한의 목표를 제안하고, 이를 통해 타인과의 상호작용에 대한 긍정적 경험을 만들어나갈 수 있도록 격려합니다.`,
+    seojun: `안녕하세요! 서준 학생의 고민을 바탕으로 코치님의 코칭에 대해 피드백 드립니다.
+하지만 서준 학생의 강점을 고려할 때, 코치님께서 다음과 같은 '적용 및 실천 유도' 방안들을 염두에 두시면 좋을 것 같습니다:
+
+* 학습 내용과 만들기 활동의 구체적인 연결 제안:
+* 예를 들어, "서준아, 과학 시간에 배우는 태양계를 직접 모형으로 만들어보면서 각 행성의 특징을 익혀보는 건 어때? 더 나아가 움직이는 행성 모형을 만들어보는 것도 재미있을 거야!"와 같이 특정 교과와 연계된 만들기 활동을 구체적으로 제시하여 학습 흥미와 집중도를 높일 수 있습니다.
+* 혹은 역사 과목의 경우 "조선 시대 집이나 의상을 직접 미니어처로 재현해보면 당시 생활 모습을 더 생생하게 이해할 수 있을 거야"와 같이 실제 적용 가능한 프로젝트를 제안하는 것이 좋습니다.
+* 작은 성공 경험을 위한 첫걸음 제시 및 주기적인 점검 계획:
+* "이번 주에는 우선 네가 가장 흥미를 느끼는 과목의 한 가지 개념을 만들기 활동으로 표현해보는 것을 시도해볼까? 어떤 것을 만들어보고 싶은지 같이 찾아보자!"와 같이 부담 없는 첫걸음을 제시하고, 다음 코칭 시점에 그 과정을 어떻게 진행했는지, 어떤 점이 재미있었고 어려웠는지 공유하는 시간을 갖는 것을 제안하여 실천을 유도할 수 있습니다.
+* 만약 학생이 흥미를 잃을 경우를 대비하여 "만들다가 막히거나 흥미가 떨어질 때, 언제든 다시 이야기해줄 수 있니? 그때 함께 해결 방법을 찾아보자!"와 같이 안전망을 마련해주는 것도 좋습니다.
+* 결과물 공유 및 성취감 강화를 위한 계획 포함:
+* 만들기 활동을 통해 완성된 결과물을 어떻게 친구들이나 가족들에게 보여주고 설명할지, 혹은 코치님과 공유할지에 대한 계획을 함께 세워 학생이 성취감을 느끼고 다음 활동에 대한 동기를 부여받을 수 있도록 유도합니다. 예를 들어 "네가 만든 결과물을 가지고 어떤 것을 배웠는지, 어떻게 적용해볼 수 있을지 이야기 나누는 시간을 가져볼까?"와 같이 제안할 수 있습니다..`
+  };
+
+  // 폰트 스타일 추가
+  useEffect(() => {
+    const link = document.createElement('link');
+    link.href = 'https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+  }, []);
+
+  // API 키 등록 및 필드 숨김 처리
+  const handleApiKeySubmit = () => {
+    if (apiKey.trim() !== '') {
+      setIsApiKeySet(true);
+      setShowApiKeyInput(false);
+    }
+  };
+
+  // 학생 사례 선택 핸들러
+  const handleSelectCase = (student) => {
+    setSelectedCase(student);
+    setMessages([
+      { 
+        sender: 'bot', 
+        text: `안녕하세요, 코치님! 오늘은 **${student.name}** 학생의 고민을 들어보겠습니다. 학생의 고민은 다음과 같습니다: "${student.problem}"` 
+      },
+      {
+        sender: 'bot',
+        text: `코칭을 시작하기 전에 'GROW 모델'을 소개해 드리겠습니다.
+
+        **G(Goal): 목표** - 코칭의 목적과 목표를 함께 설정해 보세요.
+        **R(Reality): 현실** - 지금 학생의 상황과 강점이 무엇인지 함께 파악해 보세요.
+        **O(Option): 대안** - 문제를 해결할 수 있는 다양한 방법들을 찾아보세요.
+        **W(Will Way Forward): 의지** - 우리가 찾은 방법들을 어떻게 실천할지 구체적인 계획을 세워보세요.
+
+        이 모델을 바탕으로 코칭 대화를 나누시면 더욱 효과적인 코칭이 될 수 있습니다. 첫 코칭 메시지를 입력해 주세요!`
+      }
+    ]);
+    setIsMenuOpen(false);
+    setShowFeedbackButton(true);
+    setIsCoachingFinished(false);
+  };
+
+  // 채팅창 스크롤을 맨 아래로 이동시키는 효과
+  const scrollToBottom = () => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  // 메시지가 업데이트될 때마다 스크롤
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  // Gemini API 호출 함수
+  const callGeminiAPI = async (prompt) => {
+    if (!isApiKeySet) {
+      return Promise.reject("API 키가 등록되지 않아 AI 기능을 사용할 수 없습니다.");
+    }
+    let chatHistory = [];
+    chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+    const payload = { contents: chatHistory };
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+    let response;
+    try {
+      response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status} ${response.statusText}`);
+      }
+      const result = await response.json();
+      if (result.candidates && result.candidates.length > 0 &&
+          result.candidates[0].content && result.candidates[0].content.parts &&
+          result.candidates[0].content.parts.length > 0) {
+        return result.candidates[0].content.parts[0].text;
+      } else {
+        return "죄송합니다. 답변을 생성하는 데 문제가 발생했습니다. 다시 시도해 주세요.";
+      }
+    } catch (error) {
+      console.error("API call failed:", error);
+      return Promise.reject("죄송합니다. 오류가 발생했습니다. 다시 시도해 주세요.");
+    }
+  };
+
+  // 메시지 전송 핸들러
+  const handleSendMessage = async () => {
+    if (inputMessage.trim() === '' || isLoading) return;
+
+    const newUserMessage = { sender: 'user', text: inputMessage };
+    setMessages(prevMessages => [...prevMessages, newUserMessage]);
+    setInputMessage('');
+    setIsLoading(true);
+
+    let botResponseText;
+    try {
+      if (isApiKeySet) {
+        const coachingPersona = `
+          지금 당신은 강점 코칭을 받는 학생입니다. 이름은 ${selectedCase.name}이고, 고민은 다음과 같습니다: "${selectedCase.problem}".
+          방금 사용자가 당신에게 코칭 메시지를 보냈습니다. 사용자의 메시지에 맞춰 당신의 입장에서 자연스럽게 대답해 주세요.
+          강점을 활용한 코칭에 긍정적인 반응을 보이며, 계속해서 대화를 이어나가고 싶어하는 학생처럼 말해 주세요.
+          교사 대상 챗봇이므로, 존댓말을 사용해 주시고 학생다운 친근함은 유지해 주세요.
+        `;
+        const fullPrompt = `${coachingPersona}\n\n사용자의 코칭: "${newUserMessage.text}"`;
+        botResponseText = await callGeminiAPI(fullPrompt);
+      } else {
+        botResponseText = hardcodedResponses[selectedCase.id];
+      }
+    } catch (error) {
+      botResponseText = "죄송합니다. 메시지를 처리하는 데 문제가 발생했습니다. 하드코딩된 답변을 보여드립니다.";
+    }
+    
+    const newBotMessage = { sender: 'bot', text: botResponseText };
+    setMessages(prevMessages => [...prevMessages, newBotMessage]);
+    setIsLoading(false);
+  };
+
+  // 피드백 요청 핸들러
+  const handleFeedback = async () => {
+    if (isLoading) return;
+
+    setIsLoading(true);
+    setShowFeedbackButton(false);
+    setIsCoachingFinished(true);
+
+    let feedbackText;
+    try {
+      if (isApiKeySet) {
+        const userCoachingMessages = messages.filter(msg => msg.sender === 'user').map(msg => msg.text).join('\n');
+        const studentResponseMessages = messages.filter(msg => msg.sender === 'bot').map(msg => msg.text).join('\n');
+        const feedbackPrompt = `
+          학생의 고민: "${selectedCase.problem}"
+          코치(사용자)의 대화 내용:
+          ${userCoachingMessages}
+          
+          학생의 반응 내용:
+          ${studentResponseMessages}
+          
+          이 대화 내용을 기반으로 코치(사용자)의 코칭에 대한 피드백을 '적용 및 실천 유도' 측면에 초점을 맞춰 간결하게 제공해 주세요.
+          코치가 학생의 강점을 어떻게 활용하여 구체적인 실천 방안을 제시했는지, 혹은 어떤 실천 계획을 더 제안할 수 있었는지에 대해 조언해 주세요.
+          친절하고 격려하는 존댓말로 답변해 주세요.
+        `;
+        feedbackText = await callGeminiAPI(feedbackPrompt);
+      } else {
+        feedbackText = hardcodedFeedback[selectedCase.id];
+      }
+    } catch (error) {
+      feedbackText = "죄송합니다. 피드백을 생성하는 데 문제가 발생했습니다. 하드코딩된 피드백을 보여드립니다.";
+    }
+    
+    const newBotMessage = { sender: 'bot', text: `✨ 코칭에 대한 피드백입니다:\n\n${feedbackText}\n\n새로운 코칭을 시작하시려면 '학생 선택' 버튼을 다시 눌러주세요.` };
+    setMessages(prevMessages => [...prevMessages, newBotMessage]);
+    setIsLoading(false);
+  };
+
+  // 키보드 엔터 키 입력 핸들러
+  const handleKeyPress = (e) => {
+    if (e.key === 'Enter' && !isApiKeySet) {
+      handleApiKeySubmit();
+    } else if (e.key === 'Enter') {
+      handleSendMessage();
+    }
+  };
+
+  // 애니메이션 설정
+  const menuAnimProps = useSpring({
+    transform: isMenuOpen ? 'translateY(0%)' : 'translateY(-110%)',
+    config: { tension: 300, friction: 25 },
+  });
+  const growAnimProps = useSpring({
+    transform: showGrowGuide ? 'translateY(0%)' : 'translateY(-110%)',
+    config: { tension: 300, friction: 25 },
+  });
+  const apiKeyAnimProps = useSpring({
+    height: showApiKeyInput ? 'auto' : '0px',
+    opacity: showApiKeyInput ? 1 : 0,
+    config: { tension: 300, friction: 25 },
+    from: { height: '0px', opacity: 0 }
+  });
+
+
+  // 메인 UI 렌더링
+  return (
+    <div className="flex flex-col h-screen bg-pink-50 font-['Jua'] antialiased text-gray-800">
+      {/* 헤더 */}
+      <header className="bg-white shadow-md p-4 flex flex-col sm:flex-row items-center justify-between border-b-4 border-yellow-300">
+        <div className="flex w-full justify-between items-center mb-2 sm:mb-0">
+          <h1 className="text-2xl font-bold flex items-center text-indigo-600">
+            <Bot className="mr-2 text-indigo-600 w-8 h-8" />
+            <span>강점 코칭 봇</span>
+          </h1>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowGrowGuide(!showGrowGuide)}
+              className="p-2 bg-yellow-400 text-white rounded-full shadow-lg hover:bg-yellow-500 transition-colors duration-200"
+            >
+              <BookOpen className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+              className="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 transition-colors duration-200"
+            >
+              {selectedCase ? selectedCase.name.split(' ')[0] : '학생 선택'}
+              <ChevronDown className={`ml-2 h-4 w-4 transition-transform ${isMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
+        </div>
+        <div className="flex w-full items-center gap-2 mt-2 sm:mt-0">
+          {!isApiKeySet ? (
+            <div className="flex flex-1 items-center gap-2">
+              <Key className="w-5 h-5 text-gray-500" />
+              <input
+                type="password"
+                className="flex-1 p-2 border-2 border-gray-300 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200"
+                placeholder="API Key를 입력해 주세요"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+              />
+              <button
+                onClick={handleApiKeySubmit}
+                className="bg-indigo-600 text-white p-2 rounded-full shadow-md hover:bg-indigo-700 transition-colors duration-200"
+              >
+                <CheckCircle className="w-5 h-5" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-1 items-center gap-2 bg-gray-200 rounded-full p-2 text-sm text-gray-600 shadow-inner">
+              <CheckCircle className="w-5 h-5 text-green-600" />
+              <span>API 키가 등록되었습니다.</span>
+              <button
+                onClick={() => {
+                  setIsApiKeySet(false);
+                  setApiKey('');
+                }}
+                className="ml-auto text-red-500 hover:text-red-700 transition-colors duration-200"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* GROW 모델 가이드 팝업 */}
+      <animated.div
+        style={growAnimProps}
+        className="fixed top-0 left-0 w-full h-full bg-black bg-opacity-50 flex items-center justify-center z-20"
+      >
+        <div className="bg-white p-6 rounded-2xl shadow-xl w-11/12 max-w-lg border-4 border-indigo-500 transform scale-105">
+          <h2 className="text-2xl font-bold text-center text-indigo-600 mb-4">⭐ GROW 모델이란? ⭐</h2>
+          <div className="font-['Gowun Dodum'] space-y-3">
+            <p className="text-lg">
+              **G(Goal): 목표** - "코칭의 목적과 목표를 함께 설정해 보세요."
+            </p>
+            <p className="text-lg">
+              **R(Reality): 현실** - "지금 학생의 상황과 강점이 무엇인지 함께 파악해 보세요."
+            </p>
+            <p className="text-lg">
+              **O(Option): 대안** - "문제를 해결할 수 있는 다양한 방법들을 찾아보세요."
+            </p>
+            <p className="text-lg">
+              **W(Will Way Forward): 의지** - "우리가 찾은 방법들을 어떻게 실천할지 구체적인 계획을 세워보세요."
+            </p>
+          </div>
+          <button
+            onClick={() => setShowGrowGuide(false)}
+            className="mt-6 w-full py-3 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 transition-colors duration-200 font-['Jua'] text-lg"
+          >
+            확인했어요!
+          </button>
+        </div>
+      </animated.div>
+
+
+      {/* 학생 선택 메뉴 팝업 */}
+      <animated.div
+        style={menuAnimProps}
+        className="fixed top-0 left-0 w-full h-full bg-black bg-opacity-50 flex items-center justify-center z-20"
+      >
+        <div className="bg-white p-6 rounded-2xl shadow-xl w-11/12 max-w-md border-4 border-yellow-300">
+          <h2 className="text-2xl font-bold text-center text-indigo-600 mb-4">코칭할 학생을 선택해 주세요!</h2>
+          <div className="space-y-3">
+            {studentCases.map((student) => (
+              <button
+                key={student.id}
+                onClick={() => handleSelectCase(student)}
+                className="block w-full py-3 px-4 bg-purple-100 text-purple-700 rounded-xl shadow-md hover:bg-purple-200 transition-colors duration-150 font-['Gowun Dodum'] text-lg"
+              >
+                {student.name}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setIsMenuOpen(false)}
+            className="mt-6 w-full py-3 bg-yellow-400 text-white rounded-full shadow-lg hover:bg-yellow-500 transition-colors duration-200 text-lg"
+          >
+            닫기
+          </button>
+        </div>
+      </animated.div>
+
+
+      {/* 채팅창 */}
+      <main className="flex-1 overflow-y-auto p-4 space-y-4 bg-pink-50">
+        {selectedCase ? (
+          messages.map((msg, index) => (
+            <div key={index} className={`flex items-start ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+              {msg.sender === 'bot' && (
+                <div className="flex-shrink-0 mr-2">
+                  <div className="h-10 w-10 bg-indigo-200 rounded-full flex items-center justify-center border-2 border-indigo-600">
+                    <Bot className="h-6 w-6 text-indigo-700" />
+                  </div>
+                </div>
+              )}
+              <div className={`p-4 rounded-3xl max-w-[85%] shadow-lg ${msg.sender === 'user' ? 'bg-indigo-400 text-white animate-bounce-in' : 'bg-white border-2 border-yellow-300 animate-fade-in'}`}>
+                <p className="text-base font-['Gowun Dodum']" dangerouslySetInnerHTML={{ __html: msg.text.replace(/\n/g, '<br />') }} />
+              </div>
+              {msg.sender === 'user' && (
+                <div className="flex-shrink-0 ml-2">
+                  <div className="h-10 w-10 bg-gray-300 rounded-full flex items-center justify-center border-2 border-gray-500">
+                    <User className="h-6 w-6 text-gray-600" />
+                  </div>
+                </div>
+              )}
+            </div>
+          ))
+        ) : (
+          <div className="flex items-center justify-center h-full">
+            <p className="text-xl text-gray-500 text-center font-['Gowun Dodum']">
+              코칭을 시작하려면 위에 있는 **'학생 선택'** 버튼을 눌러주세요!
+            </p>
+          </div>
+        )}
+        {isLoading && (
+          <div className="flex items-start justify-start">
+            <div className="flex-shrink-0 mr-2">
+              <div className="h-10 w-10 bg-indigo-200 rounded-full flex items-center justify-center border-2 border-indigo-600">
+                <Bot className="h-6 w-6 text-indigo-700" />
+              </div>
+            </div>
+            <div className="p-4 rounded-3xl bg-white shadow-lg border-2 border-yellow-300">
+              <div className="animate-pulse flex space-x-2">
+                <div className="h-3 w-3 bg-gray-400 rounded-full"></div>
+                <div className="h-3 w-3 bg-gray-400 rounded-full"></div>
+                <div className="h-3 w-3 bg-gray-400 rounded-full"></div>
+              </div>
+            </div>
+          </div>
+        )}
+        <div ref={chatEndRef} />
+      </main>
+      
+      {/* 입력창 및 피드백 버튼 */}
+      <footer className="bg-white p-4 border-t-4 border-yellow-300 flex flex-col items-center">
+        {showFeedbackButton && !isCoachingFinished && (
+          <div className="flex justify-center mb-4 w-full">
+            <button
+              onClick={handleFeedback}
+              className="flex items-center px-6 py-3 bg-pink-500 text-white rounded-full shadow-lg hover:bg-pink-600 transition-colors duration-200 animate-bounce text-lg"
+              disabled={isLoading}
+            >
+              <MessageCircle className="mr-2 w-5 h-5" />
+              <span>✨ 코칭 피드백 받기</span>
+            </button>
+          </div>
+        )}
+        <div className="flex items-center space-x-3 w-full">
+          <input
+            type="text"
+            className="flex-1 p-3 border-2 border-purple-300 rounded-full focus:outline-none focus:ring-4 focus:ring-purple-400 transition-all duration-200 disabled:bg-gray-100 font-['Gowun Dodum']"
+            placeholder={selectedCase ? "코칭 메시지를 입력해 주세요..." : "학생을 먼저 선택해 주세요!"}
+            value={inputMessage}
+            onChange={(e) => setInputMessage(e.target.value)}
+            onKeyPress={handleKeyPress}
+            disabled={!selectedCase || isLoading || isCoachingFinished}
+          />
+          <button
+            onClick={handleSendMessage}
+            disabled={!selectedCase || isLoading || isCoachingFinished}
+            className={`p-3 rounded-full text-white shadow-lg transition-colors duration-200 transform hover:scale-110 active:scale-95 ${
+              !selectedCase || isLoading || isCoachingFinished
+                ? 'bg-gray-400 cursor-not-allowed'
+                : 'bg-indigo-600 hover:bg-indigo-700'
+            }`}
+          >
+            <Send className="w-6 h-6" />
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export default App;
